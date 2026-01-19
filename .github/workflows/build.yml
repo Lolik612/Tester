@@ -1,0 +1,86 @@
+name: Build APK
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+      
+    - name: Setup
+      run: |
+        # Создаем ВЕСЬ проект в одном скрипте
+        mkdir -p app/src/main/java/com/example/app/
+        mkdir -p app/src/main/res/layout/
+        
+        # 1. Manifest
+        echo '<?xml version="1.0" encoding="utf-8"?>
+        <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <application android:label="MyApp">
+                <activity android:name=".MainActivity" android:exported="true">
+                    <intent-filter>
+                        <action android:name="android.intent.action.MAIN"/>
+                        <category android:name="android.intent.category.LAUNCHER"/>
+                    </intent-filter>
+                </activity>
+            </application>
+        </manifest>' > app/src/main/AndroidManifest.xml
+        
+        # 2. MainActivity.java
+        echo 'package com.example.app;
+        import android.app.Activity;
+        import android.os.Bundle;
+        import android.widget.TextView;
+        public class MainActivity extends Activity {
+            protected void onCreate(Bundle savedInstanceState) {
+                super.onCreate(savedInstanceState);
+                TextView tv = new TextView(this);
+                tv.setText("✅ Приложение работает!");
+                setContentView(tv);
+            }
+        }' > app/src/main/java/com/example/app/MainActivity.java
+        
+        # 3. build.gradle
+        echo 'plugins { id "com.android.application" }
+        android {
+            compileSdk 33
+            defaultConfig {
+                applicationId "com.example.app"
+                minSdk 21
+                targetSdk 33
+                versionCode 1
+                versionName "1.0"
+            }
+            buildTypes { release { minifyEnabled false } }
+        }
+        dependencies { implementation "androidx.appcompat:appcompat:1.6.1" }' > app/build.gradle
+        
+        # 4. gradle wrapper
+        echo 'distributionBase=GRADLE_USER_HOME
+        distributionPath=wrapper/dists
+        distributionUrl=https\://services.gradle.org/distributions/gradle-7.5-all.zip
+        zipStoreBase=GRADLE_USER_HOME
+        zipStorePath=wrapper/dists' > gradle/wrapper/gradle-wrapper.properties
+        
+    - name: Build
+      run: |
+        # Простая сборка
+        cd app
+        echo 'buildscript {
+            repositories { google(); mavenCentral() }
+            dependencies { classpath "com.android.tools.build:gradle:7.4.2" }
+        }
+        allprojects { repositories { google(); mavenCentral() } }' > ../build.gradle
+        
+        chmod +x ../gradlew || true
+        ../gradlew assembleDebug || ./gradlew assembleDebug
+        
+    - name: Upload APK
+      uses: actions/upload-artifact@v3
+      with:
+        name: app-apk
+        path: app/build/outputs/apk/debug/*.apk
+        if-no-files-found: error
